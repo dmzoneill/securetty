@@ -117,7 +117,7 @@ def _is_owned(container_id):
 
 
 class ProxyHandler(BaseHTTPRequestHandler):
-    def log_message(self, format, *args):  # noqa: A002
+    def log_message(self, fmt, *args):
         pass
 
     def _deny(self, reason="forbidden", status=403):
