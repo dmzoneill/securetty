@@ -373,12 +373,12 @@ async def webhook_jira(request: Request):
 
 
 @app.post("/triggers")
-def create_trigger(source: str, repo: str, event_type: str, poll_interval: int = 300, config: dict = {}):
+def create_trigger(source: str, repo: str, event_type: str, poll_interval: int = 300, config: dict | None = None):
     trigger_id = str(uuid.uuid4())[:8]
     conn = get_db()
     conn.execute(
         "INSERT INTO triggers (id, source, repo, event_type, poll_interval, config) VALUES (?,?,?,?,?,?)",
-        (trigger_id, source, repo, event_type, poll_interval, json.dumps(config)),
+        (trigger_id, source, repo, event_type, poll_interval, json.dumps(config or {})),
     )
     conn.commit()
     conn.close()
@@ -474,26 +474,18 @@ def update_triage(issue_key: str, req: TriageUpdateRequest):
         conn.close()
         raise HTTPException(status_code=404, detail=f"No triage history for {issue_key}")
 
-    now = datetime.now(timezone.utc).isoformat()
-    updates = ["updated_at=?"]
-    params: list = [now]
-
-    if req.status is not None:
-        updates.append("action_taken=?")
-        params.append(req.status)
-    if req.feedback_status is not None:
-        updates.append("feedback_status=?")
-        params.append(req.feedback_status)
-    if req.pr_url is not None:
-        updates.append("pr_url=?")
-        params.append(req.pr_url)
-    if req.outcome is not None:
-        updates.append("outcome=?")
-        params.append(req.outcome)
-
-    params.append(row["id"])
+    params = [
+        datetime.now(timezone.utc).isoformat(),
+        req.status,
+        req.feedback_status,
+        req.pr_url,
+        req.outcome,
+        row["id"],
+    ]
     conn.execute(
-        f"UPDATE triage_history SET {', '.join(updates)} WHERE id=?",
+        "UPDATE triage_history SET updated_at=?, action_taken=COALESCE(?, action_taken), "
+        "feedback_status=COALESCE(?, feedback_status), pr_url=COALESCE(?, pr_url), "
+        "outcome=COALESCE(?, outcome) WHERE id=?",
         params,
     )
     conn.commit()
