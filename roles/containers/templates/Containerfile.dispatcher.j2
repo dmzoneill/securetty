@@ -1,4 +1,4 @@
-FROM localhost/securetty_base:latest
+FROM localhost/securetty_base:{{ securetty_version }}
 
 COPY dispatcher/requirements.txt /tmp/dispatcher-requirements.txt
 RUN python3.12 -m pip install --break-system-packages --no-cache-dir -r /tmp/dispatcher-requirements.txt
