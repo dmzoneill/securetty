@@ -3,6 +3,7 @@
 import importlib
 import json
 import logging
+import sqlite3
 import threading
 import time
 import uuid
@@ -15,14 +16,6 @@ from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
-
-
-# Stage dispatch may fail in any way (job failure, timeout, transport error); the stage is
-# recorded as failed and the error message kept, so every exception is handled here.
-_DISPATCH_ERRORS: tuple[type[Exception], ...] = (Exception,)
-# Loading a workflow file can fail for many reasons (unreadable file, invalid YAML, missing
-# keys); a bad file is logged and skipped so the other workflows still load.
-_WORKFLOW_LOAD_ERRORS: tuple[type[Exception], ...] = (Exception,)
 
 
 class StageStatus(str, Enum):
@@ -365,7 +358,15 @@ class _DagExecution:
                     "stage": stage_name,
                 },
             )
-        except _DISPATCH_ERRORS as exc:
+        except (
+            sqlite3.Error,
+            OSError,
+            RuntimeError,
+            ValueError,
+            TypeError,
+            LookupError,
+            AttributeError,
+        ) as exc:
             self._set_stage_status(stage_name, StageStatus.FAILED)
             with run.lock:
                 run.stage_results[stage_name].error = str(exc)
@@ -394,6 +395,27 @@ class _DagExecution:
 # ------------------------------------------------------------------
 # YAML loading helpers
 # ------------------------------------------------------------------
+
+
+def _workflow_load_errors() -> tuple[type[Exception], ...]:
+    """Return the exceptions that mean a workflow file cannot be loaded.
+
+    PyYAML is optional in the dispatcher image, so its ``YAMLError`` is added only when the
+    module can be imported; without PyYAML, ``load_workflow`` raises ``ImportError`` instead.
+    """
+    errors: tuple[type[Exception], ...] = (
+        OSError,
+        ImportError,
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+    )
+    try:
+        yaml = importlib.import_module("yaml")
+    except ImportError:
+        return errors
+    return errors + (yaml.YAMLError,)
 
 
 def load_workflow(path: str) -> Workflow:
@@ -430,7 +452,7 @@ def load_all_workflows(directory: str) -> dict[str, Workflow]:
                 wf = load_workflow(str(yaml_file))
                 if wf.name not in workflows:
                     workflows[wf.name] = wf
-            except _WORKFLOW_LOAD_ERRORS:
+            except _workflow_load_errors():
                 log.warning("Skipping workflow file %s: failed to load", yaml_file, exc_info=True)
                 continue
 

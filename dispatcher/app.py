@@ -15,22 +15,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
 
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import Response
 from metrics import record_job_complete, render_metrics
-
-try:
-    from fastapi import FastAPI, HTTPException, Query, Request
-    from fastapi.responses import Response
-    from pydantic import BaseModel, Field
-except ImportError:
-    if __debug__:
-        raise
-    raise
+from pydantic import BaseModel, Field
 
 from workflows import WorkflowRunner, load_all_workflows
-
-# The background loops and the health check must survive any failure (database, transport,
-# dispatch), so they handle every exception and report it instead of letting the thread die.
-_ANY_EXCEPTION: tuple[type[Exception], ...] = (Exception,)
 
 app = FastAPI(title="securetty-dispatcher", version="1.0.0")
 
@@ -678,7 +668,7 @@ def _count_jobs():
         row = conn.execute("SELECT COUNT(*) as c FROM jobs").fetchone()
         conn.close()
         return row["c"]
-    except _ANY_EXCEPTION:
+    except (sqlite3.Error, OSError, IndexError, TypeError):
         return 0
 
 
@@ -830,7 +820,16 @@ def _execute_job(job_id: str):
                 (final_status, datetime.now(timezone.utc).isoformat(), exit_code, job_id),
             )
 
-    except _ANY_EXCEPTION as e:
+    except (
+        sqlite3.Error,
+        OSError,
+        http.client.HTTPException,
+        ValueError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        IndexError,
+    ) as e:
         print(f"Job {job_id} failed: {e}", file=sys.stderr)
         conn.execute(
             "UPDATE jobs SET status='failed', error=? WHERE id=?",
@@ -889,7 +888,16 @@ def _polling_loop():
                 conn.commit()
                 conn.close()
 
-        except _ANY_EXCEPTION as e:
+        except (
+            sqlite3.Error,
+            OSError,
+            subprocess.SubprocessError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            IndexError,
+        ) as e:
             print(f"Polling error: {e}", file=sys.stderr)
 
         time.sleep(POLL_INTERVAL)
@@ -955,7 +963,7 @@ def _scheduler_loop():
     while True:
         try:
             _try_start_pending_jobs()
-        except _ANY_EXCEPTION as e:
+        except (sqlite3.Error, OSError, RuntimeError, TypeError, IndexError) as e:
             print(f"Scheduler error: {e}", file=sys.stderr)
         time.sleep(10)
 
@@ -977,12 +985,7 @@ def start_polling():
 
 
 if __name__ == "__main__":
-    try:
-        import uvicorn
-    except ImportError:
-        if __debug__:
-            raise
-        raise
+    import uvicorn
 
     port = int(os.environ.get("PORT", "8900"))
     tls_cert = os.environ.get("TLS_CERT", "/certs/dispatcher.crt")

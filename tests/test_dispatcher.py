@@ -1,7 +1,10 @@
 """Behaviour tests for the dispatcher API helpers and the DAG workflow engine."""
 
+import http.client
 import json
 import os
+import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -202,3 +205,207 @@ def test_load_all_workflows_skips_unloadable_files():
     loaded = workflows.load_all_workflows(str(directory))
     assert list(loaded) == ["one"]
     assert [s.name for s in loaded["one"].stages] == ["a"]
+
+
+class _StopLoop(BaseException):
+    """Raised from a patched time.sleep to break out of an endless background loop."""
+
+
+def _raiser(exc):
+    def _raise(*_args, **_kwargs):
+        raise exc
+
+    return _raise
+
+
+def _run_loop_twice(loop, sleeps=2):
+    """Run an endless loop function until its post-iteration time.sleep has been reached *sleeps* times."""
+    calls = {"sleeps": 0}
+    original_sleep = time.sleep
+
+    def fake_sleep(_seconds):
+        calls["sleeps"] += 1
+        if calls["sleeps"] >= sleeps:
+            raise _StopLoop
+
+    vars(app.time)["sleep"] = fake_sleep
+    try:
+        loop()
+    except _StopLoop:
+        pass
+    finally:
+        vars(app.time)["sleep"] = original_sleep
+    return calls["sleeps"]
+
+
+def _patch_app(name, value):
+    original = vars(app)[name]
+    vars(app)[name] = value
+    return original
+
+
+_DB_FAILURES = [sqlite3.OperationalError("database is locked"), sqlite3.DatabaseError("file is not a database")]
+
+
+def test_count_jobs_returns_zero_on_database_failures():
+    """The health check reports 0 jobs instead of failing when the database cannot be read."""
+    for exc in _DB_FAILURES:
+        original = _patch_app("get_db", _raiser(exc))
+        try:
+            assert vars(app)["_count_jobs"]() == 0
+        finally:
+            vars(app)["get_db"] = original
+
+
+def test_polling_loop_survives_injected_failures():
+    """Each polling iteration logs database, trigger-config and poller failures and keeps looping."""
+    failures = _DB_FAILURES + [
+        json.JSONDecodeError("bad config", "{", 0),
+        subprocess.TimeoutExpired(cmd="gh", timeout=30),
+        FileNotFoundError("gh"),
+        ValueError("bad request"),
+        TypeError("not a mapping"),
+        AttributeError("no get"),
+    ]
+    for exc in failures:
+        original = _patch_app("get_db", _raiser(exc))
+        try:
+            assert _run_loop_twice(vars(app)["_polling_loop"]) == 2, exc
+        finally:
+            vars(app)["get_db"] = original
+
+
+def test_polling_loop_survives_bad_trigger_config_and_dispatch_errors():
+    """A trigger whose config is invalid JSON, or a dispatch failure, does not stop polling."""
+    _reset_db()
+    conn = app.get_db()
+    conn.execute(
+        "INSERT INTO triggers (source, repo, event_type, enabled, config) VALUES ('jira', 'P', 'Bug', 1, '{bad')"
+    )
+    conn.commit()
+    conn.close()
+    assert _run_loop_twice(vars(app)["_polling_loop"]) == 2
+
+    conn = app.get_db()
+    conn.execute("UPDATE triggers SET config='{}'")
+    conn.commit()
+    conn.close()
+    original_poll = _patch_app("_poll_jira", lambda *_a, **_k: ["jira:P-1"])
+    original_dispatch = _patch_app("dispatch", _raiser(sqlite3.OperationalError("database is locked")))
+    try:
+        assert _run_loop_twice(vars(app)["_polling_loop"]) == 2
+    finally:
+        vars(app)["_poll_jira"] = original_poll
+        vars(app)["dispatch"] = original_dispatch
+
+
+def test_scheduler_loop_survives_injected_failures():
+    """The scheduler loop logs database/thread failures from _try_start_pending_jobs and keeps looping."""
+    failures = _DB_FAILURES + [RuntimeError("can't start new thread"), TypeError("NoneType"), IndexError("no column")]
+    for exc in failures:
+        original = _patch_app("_try_start_pending_jobs", _raiser(exc))
+        try:
+            assert _run_loop_twice(vars(app)["_scheduler_loop"]) == 2, exc
+        finally:
+            vars(app)["_try_start_pending_jobs"] = original
+
+
+def _running_job():
+    _reset_db()
+    job_id = app.dispatch(app.DispatchRequest(work_item="do it", skill="fix"))["job_id"]
+    conn = app.get_db()
+    conn.execute("UPDATE jobs SET status='running' WHERE id=?", (job_id,))
+    conn.commit()
+    conn.close()
+    return job_id
+
+
+def test_execute_job_marks_job_failed_on_injected_failures():
+    """Podman transport, protocol, payload and database failures mark the job failed instead of escaping."""
+    failures = [
+        FileNotFoundError("/run/podman/podman.sock"),
+        ConnectionRefusedError("podman proxy down"),
+        http.client.BadStatusLine("garbage"),
+        http.client.IncompleteRead(b""),
+        json.JSONDecodeError("bad metadata", "{", 0),
+        TypeError("metadata is not a mapping"),
+        AttributeError("metadata has no get"),
+        sqlite3.OperationalError("database is locked"),
+    ]
+    for exc in failures:
+        job_id = _running_job()
+        original_podman = _patch_app("_podman_connection", _raiser(exc))
+        original_start = _patch_app("_try_start_pending_jobs", lambda: None)
+        try:
+            vars(app)["_execute_job"](job_id)
+        finally:
+            vars(app)["_podman_connection"] = original_podman
+            vars(app)["_try_start_pending_jobs"] = original_start
+        job = app.get_job(job_id)
+        assert job["status"] == "failed", exc
+        assert job["error"] == str(exc)
+
+
+def _run_workflow_with_dispatch_error(exc):
+    def dispatch(**_job):
+        raise exc
+
+    workflow = workflows.Workflow(name="w", stages=[workflows.Stage(name="a", skill="s", depends_on=[])])
+    run = workflows.WorkflowRunner(dispatch).start(workflow, "item", True)
+    for _ in range(500):
+        if run.finished_at:
+            break
+        time.sleep(0.01)
+    assert run.finished_at is not None
+    return run
+
+
+def test_workflow_stage_records_injected_dispatch_failures():
+    """A stage whose dispatch raises a database, timeout, job or data error is recorded as failed."""
+    failures = _DB_FAILURES + [
+        TimeoutError("Job did not complete within 30 minutes"),
+        RuntimeError("Job abc failed: no details"),
+        ValueError("invalid request"),
+        TypeError("not serializable"),
+        KeyError("job_id"),
+        AttributeError("no attribute"),
+    ]
+    for exc in failures:
+        run = _run_workflow_with_dispatch_error(exc)
+        stage = run.to_dict()["stages"]["a"]
+        assert stage["status"] == "failed", exc
+        assert stage["error"] == str(exc)
+        assert run.status == "failed"
+
+
+def test_load_all_workflows_skips_each_load_failure():
+    """Unreadable, invalid, empty or incomplete workflow files are skipped while valid ones load."""
+    directory = Path(tempfile.mkdtemp(prefix="wf-skip-", dir=_TMP))
+    (directory / "good.yaml").write_text(
+        json.dumps({"name": "good", "stages": [{"name": "a", "skill": "s"}]}), encoding="utf-8"
+    )
+    (directory / "invalid.yml").write_text("a: [", encoding="utf-8")
+    (directory / "empty.yaml").write_text("", encoding="utf-8")
+    (directory / "list.yml").write_text("- a\n- b\n", encoding="utf-8")
+    (directory / "nokey.yaml").write_text(json.dumps({"stages": []}), encoding="utf-8")
+    (directory / "badstage.yml").write_text(json.dumps({"name": "x", "stages": [{"skill": "s"}]}), encoding="utf-8")
+    (directory / "binary.yaml").write_bytes(b"\xff\xfe\x00bad")
+    loaded = workflows.load_all_workflows(str(directory))
+    assert list(loaded) == ["good"]
+
+
+def test_load_all_workflows_skips_files_when_pyyaml_is_missing():
+    """Without PyYAML, load_workflow raises ImportError and load_all_workflows skips the file."""
+    directory = Path(tempfile.mkdtemp(prefix="wf-noyaml-", dir=_TMP))
+    (directory / "one.yaml").write_text(json.dumps({"name": "one", "stages": []}), encoding="utf-8")
+    saved = sys.modules.get("yaml")
+    sys.modules["yaml"] = None
+    try:
+        assert ImportError in vars(workflows)["_workflow_load_errors"]()
+        assert workflows.load_all_workflows(str(directory)) == {}
+    finally:
+        if saved is None:
+            del sys.modules["yaml"]
+        else:
+            sys.modules["yaml"] = saved
+    assert list(workflows.load_all_workflows(str(directory))) == ["one"]
