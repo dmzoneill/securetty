@@ -1,6 +1,7 @@
 """DAG-based workflow composition engine for multi-step job orchestration."""
 
 import json
+import logging
 import threading
 import time
 import uuid
@@ -10,6 +11,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable
+
+log = logging.getLogger(__name__)
 
 
 class StageStatus(str, Enum):
@@ -384,6 +387,7 @@ def load_all_workflows(directory: str) -> dict[str, Workflow]:
                 if wf.name not in workflows:
                     workflows[wf.name] = wf
             except Exception:
+                log.warning("Skipping workflow file %s: failed to load", yaml_file, exc_info=True)
                 continue
 
     return workflows
