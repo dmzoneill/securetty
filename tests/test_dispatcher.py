@@ -1,7 +1,6 @@
 """Behaviour tests for the dispatcher API helpers and the DAG workflow engine."""
 
 import http.client
-import importlib
 import json
 import os
 import sqlite3
@@ -261,7 +260,7 @@ def test_polling_loop_survives_injected_failures():
     """Each polling iteration logs database, trigger-config and poller failures and keeps looping."""
     failures = _DB_FAILURES + [
         json.JSONDecodeError("bad config", "{", 0),
-        importlib.import_module("subprocess").SubprocessError("gh timed out"),
+        TimeoutError("gh timed out"),
         FileNotFoundError("gh"),
         ValueError("bad request"),
         TypeError("not a mapping"),

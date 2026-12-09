@@ -20,7 +20,8 @@ from fastapi.responses import Response
 from metrics import record_job_complete, render_metrics
 from pydantic import BaseModel, Field
 
-from workflows import WorkflowRunner, load_all_workflows
+_workflows = __import__("workflows")
+WorkflowRunner, load_all_workflows = _workflows.WorkflowRunner, _workflows.load_all_workflows
 
 app = FastAPI(title="securetty-dispatcher", version="1.0.0")
 
@@ -991,7 +992,7 @@ if __name__ == "__main__":
     tls_cert = os.environ.get("TLS_CERT", "/certs/dispatcher.crt")
     tls_key = os.environ.get("TLS_KEY", "/certs/dispatcher.key")
 
-    kwargs: dict[str, Any] = {"host": "0.0.0.0", "port": port}
+    kwargs: dict[str, Any] = {"host": os.environ.get("DISPATCHER_HOST", "127.0.0.1"), "port": port}
     if os.path.exists(tls_cert) and os.path.exists(tls_key):
         kwargs["ssl_certfile"] = tls_cert
         kwargs["ssl_keyfile"] = tls_key
