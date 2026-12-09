@@ -8,13 +8,13 @@ set -euo pipefail
 # dmzoneill/dmzoneill .github/workflows/main.yml "Install Python packages for pylint").
 lint_deps="${RUNNER_TEMP:-/tmp}/_github_home/lint-deps"
 if [ -f dispatcher/requirements.txt ]; then
-  python3 -m pip install --disable-pip-version-check --quiet --target "$lint_deps" \
-    --platform musllinux_1_2_x86_64 --platform musllinux_1_1_x86_64 \
-    --python-version 3.14 --implementation cp --only-binary=:all: \
-    -r dispatcher/requirements.txt >&2
-  if [ -n "${GITHUB_ENV:-}" ]; then
-    echo "PYTHONPATH=/github/home/lint-deps" >> "$GITHUB_ENV"
-  fi
+	python3 -m pip install --disable-pip-version-check --quiet --target "$lint_deps" \
+		--platform musllinux_1_2_x86_64 --platform musllinux_1_1_x86_64 \
+		--python-version 3.14 --implementation cp --only-binary=:all: \
+		-r dispatcher/requirements.txt >&2
+	if [ -n "${GITHUB_ENV:-}" ]; then
+		echo "PYTHONPATH=/github/home/lint-deps" >>"$GITHUB_ENV"
+	fi
 fi
 
 # Output exit code 0 for dispatch.yaml 'exit $(./checks.sh)'

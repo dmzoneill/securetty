@@ -261,7 +261,7 @@ def test_polling_loop_survives_injected_failures():
     """Each polling iteration logs database, trigger-config and poller failures and keeps looping."""
     failures = _DB_FAILURES + [
         json.JSONDecodeError("bad config", "{", 0),
-        subprocess.TimeoutExpired(cmd="gh", timeout=30),
+        subprocess.SubprocessError("gh timed out"),
         FileNotFoundError("gh"),
         ValueError("bad request"),
         TypeError("not a mapping"),
