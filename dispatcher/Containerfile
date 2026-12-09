@@ -9,7 +9,7 @@ RUN groupadd -g 1000 dispatcher \
 
 COPY dispatcher/__init__.py dispatcher/app.py dispatcher/metrics.py dispatcher/workflows.py /dispatcher/
 
-USER dispatcher
+USER 1000
 WORKDIR /
 
 EXPOSE 8900

@@ -9,7 +9,7 @@ RUN groupadd -g {{ securetty_gid }} dispatcher \
 
 COPY dispatcher/__init__.py dispatcher/app.py dispatcher/metrics.py dispatcher/workflows.py /dispatcher/
 
-USER dispatcher
+USER {{ securetty_uid }}
 WORKDIR /
 
 EXPOSE 8900
