@@ -14,6 +14,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 log = logging.getLogger(__name__)
 
 
@@ -395,32 +397,18 @@ class _DagExecution:
 # YAML loading helpers
 # ------------------------------------------------------------------
 
-
-def _workflow_load_errors() -> tuple[type[Exception], ...]:
-    """Return the exceptions that mean a workflow file cannot be loaded.
-
-    PyYAML is optional in the dispatcher image, so its ``YAMLError`` is added only when the
-    module can be imported; without PyYAML, ``load_workflow`` raises ``ImportError`` instead.
-    """
-    errors: tuple[type[Exception], ...] = (
-        OSError,
-        ImportError,
-        AttributeError,
-        KeyError,
-        TypeError,
-        ValueError,
-    )
-    try:
-        import yaml
-    except ImportError:
-        return errors
-    return errors + (yaml.YAMLError,)
+_WORKFLOW_LOAD_ERRORS: tuple[type[Exception], ...] = (
+    OSError,
+    yaml.YAMLError,
+    AttributeError,
+    KeyError,
+    TypeError,
+    ValueError,
+)
 
 
 def load_workflow(path: str) -> Workflow:
     """Load a single workflow definition from a YAML file."""
-    import yaml
-
     with open(path, encoding="utf-8") as fh:
         data = yaml.safe_load(fh)
 
@@ -451,7 +439,7 @@ def load_all_workflows(directory: str) -> dict[str, Workflow]:
                 wf = load_workflow(str(yaml_file))
                 if wf.name not in workflows:
                     workflows[wf.name] = wf
-            except _workflow_load_errors():
+            except _WORKFLOW_LOAD_ERRORS:
                 log.warning("Skipping workflow file %s: failed to load", yaml_file, exc_info=True)
                 continue
 

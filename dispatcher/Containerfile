@@ -1,7 +1,7 @@
 FROM localhost/securetty_base:latest
 
-RUN python3.12 -m pip install --break-system-packages \
-        fastapi uvicorn pydantic prometheus_client
+COPY dispatcher/requirements.txt /tmp/dispatcher-requirements.txt
+RUN python3.12 -m pip install --break-system-packages --no-cache-dir -r /tmp/dispatcher-requirements.txt
 
 RUN groupadd -g 1000 dispatcher \
     && useradd -u 1000 -g 1000 -m -s /bin/bash dispatcher \

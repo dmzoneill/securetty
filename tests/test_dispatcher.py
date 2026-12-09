@@ -4,7 +4,6 @@ import http.client
 import json
 import os
 import sqlite3
-import sys
 import tempfile
 import threading
 import time
@@ -389,20 +388,3 @@ def test_load_all_workflows_skips_each_load_failure():
     (directory / "binary.yaml").write_bytes(b"\xff\xfe\x00bad")
     loaded = workflows.load_all_workflows(str(directory))
     assert list(loaded) == ["good"]
-
-
-def test_load_all_workflows_skips_files_when_pyyaml_is_missing():
-    """Without PyYAML, load_workflow raises ImportError and load_all_workflows skips the file."""
-    directory = Path(tempfile.mkdtemp(prefix="wf-noyaml-", dir=_TMP))
-    (directory / "one.yaml").write_text(json.dumps({"name": "one", "stages": []}), encoding="utf-8")
-    saved = sys.modules.get("yaml")
-    sys.modules["yaml"] = None
-    try:
-        assert ImportError in vars(workflows)["_workflow_load_errors"]()
-        assert workflows.load_all_workflows(str(directory)) == {}
-    finally:
-        if saved is None:
-            del sys.modules["yaml"]
-        else:
-            sys.modules["yaml"] = saved
-    assert list(workflows.load_all_workflows(str(directory))) == ["one"]
