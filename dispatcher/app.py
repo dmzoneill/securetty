@@ -13,12 +13,13 @@ import urllib.parse
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from metrics import record_job_complete, render_metrics
 from pydantic import BaseModel, Field
+
 from workflows import WorkflowRunner, load_all_workflows
 
 app = FastAPI(title="securetty-dispatcher", version="1.0.0")
@@ -990,7 +991,9 @@ if __name__ == "__main__":
     tls_cert = os.environ.get("TLS_CERT", "/certs/dispatcher.crt")
     tls_key = os.environ.get("TLS_KEY", "/certs/dispatcher.key")
 
+    uvicorn_options: dict[str, Any] = {"host": "0.0.0.0", "port": port}
     if os.path.exists(tls_cert) and os.path.exists(tls_key):
-        uvicorn.run(app, host="0.0.0.0", port=port, ssl_certfile=tls_cert, ssl_keyfile=tls_key)
-    else:
-        uvicorn.run(app, host="0.0.0.0", port=port)
+        uvicorn_options["ssl_certfile"] = tls_cert
+        uvicorn_options["ssl_keyfile"] = tls_key
+
+    uvicorn.run(app, **uvicorn_options)
