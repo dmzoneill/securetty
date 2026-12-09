@@ -991,9 +991,9 @@ if __name__ == "__main__":
     tls_cert = os.environ.get("TLS_CERT", "/certs/dispatcher.crt")
     tls_key = os.environ.get("TLS_KEY", "/certs/dispatcher.key")
 
-    uvicorn_options: dict[str, Any] = {"host": "0.0.0.0", "port": port}
+    kwargs: dict[str, Any] = {"host": "0.0.0.0", "port": port}
     if os.path.exists(tls_cert) and os.path.exists(tls_key):
-        uvicorn_options["ssl_certfile"] = tls_cert
-        uvicorn_options["ssl_keyfile"] = tls_key
+        kwargs["ssl_certfile"] = tls_cert
+        kwargs["ssl_keyfile"] = tls_key
 
-    uvicorn.run(app, **uvicorn_options)
+    uvicorn.run(app, **kwargs)
