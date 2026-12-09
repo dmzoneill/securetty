@@ -17,11 +17,10 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
-from metrics import record_job_complete, render_metrics
 from pydantic import BaseModel, Field
 
-_workflows = __import__("workflows")
-WorkflowRunner, load_all_workflows = _workflows.WorkflowRunner, _workflows.load_all_workflows
+from .metrics import record_job_complete, render_metrics
+from .workflows import WorkflowRunner, load_all_workflows
 
 app = FastAPI(title="securetty-dispatcher", version="1.0.0")
 

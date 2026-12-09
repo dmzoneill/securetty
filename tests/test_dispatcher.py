@@ -16,10 +16,8 @@ _TMP = tempfile.mkdtemp(prefix="dispatcher-tests-")
 os.environ["DISPATCHER_DB"] = os.path.join(_TMP, "dispatcher.db")
 os.environ["TOON_PATH"] = os.path.join(_TMP, "none.toon")
 os.environ["WORKFLOWS_DIR"] = os.path.join(_TMP, "workflows")
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "dispatcher"))
-
-app = load_script("dispatcher/app.py", "dispatcher_app")
-workflows = load_script("dispatcher/workflows.py", "dispatcher_workflows")
+app = load_script("dispatcher/app.py", "dispatcher.app")
+workflows = load_script("dispatcher/workflows.py", "dispatcher.workflows")
 
 
 # The dispatcher starts a scheduler thread whenever a job is queued; keep it from running jobs in tests.

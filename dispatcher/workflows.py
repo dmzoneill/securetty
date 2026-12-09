@@ -1,6 +1,5 @@
 """DAG-based workflow composition engine for multi-step job orchestration."""
 
-import importlib
 import json
 import logging
 import sqlite3
@@ -412,7 +411,7 @@ def _workflow_load_errors() -> tuple[type[Exception], ...]:
         ValueError,
     )
     try:
-        yaml = importlib.import_module("yaml")
+        import yaml
     except ImportError:
         return errors
     return errors + (yaml.YAMLError,)
@@ -420,7 +419,7 @@ def _workflow_load_errors() -> tuple[type[Exception], ...]:
 
 def load_workflow(path: str) -> Workflow:
     """Load a single workflow definition from a YAML file."""
-    yaml = importlib.import_module("yaml")
+    import yaml
 
     with open(path, encoding="utf-8") as fh:
         data = yaml.safe_load(fh)
