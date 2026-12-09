@@ -735,11 +735,12 @@ def _podman_connection() -> http.client.HTTPConnection:
 
 def _container_create_body(job_id: str, row: sqlite3.Row) -> dict:
     """Build the libpod container-create payload for a dispatched job."""
-    agent = row["agent"]
-    skill = row["skill"]
-    prompt = f"/{skill} {row['work_item']}" if skill else row["work_item"]
+    job = dict(row)
+    agent = job["agent"]
+    skill = job["skill"]
+    prompt = f"/{skill} {job['work_item']}" if skill else job["work_item"]
 
-    meta = json.loads(row["metadata"] or "{}")
+    meta = json.loads(job["metadata"] or "{}")
     env_vars = [
         f"DISPATCH_JOB_ID={job_id}",
         f"DISPATCH_CALLBACK_URL=http://securetty-dispatcher:8900/jobs/{job_id}/progress",
