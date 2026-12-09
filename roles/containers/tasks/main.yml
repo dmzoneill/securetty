@@ -1,6 +1,13 @@
 ---
 # containers role — build and run all securetty container images via podman-compose
 
+# 0. Read the repo version (used to tag the base image and in the dispatcher Containerfile)
+- name: Read securetty version from the repo version file
+  ansible.builtin.set_fact:
+    securetty_version: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../version') | trim).split('=', 1) | last | trim }}"
+  tags:
+    - build
+
 # 1. Create build directories
 - name: Create container build directories
   ansible.builtin.file:
@@ -268,11 +275,21 @@
 - name: Build base image
   ansible.builtin.shell: |
     cd {{ securetty_dir }}
-    {{ securetty_podman_cmd }} build -t securetty_base -f base/Containerfile base/
+    {{ securetty_podman_cmd }} build -t securetty_base -t securetty_base:{{ securetty_version }} -f base/Containerfile base/
   when: >
     (not (securetty_skip_devbase | default(false) | bool))
     and (base_image_exists.stdout == "missing"
          or (securetty_force_rebuild | default(false) | bool))
+  tags:
+    - build
+
+- name: Tag existing base image with the repo version
+  ansible.builtin.shell: |
+    {{ securetty_podman_cmd }} tag securetty_base:latest securetty_base:{{ securetty_version }}
+  when: >
+    base_image_exists.stdout == "exists"
+    and not (securetty_force_rebuild | default(false) | bool)
+  changed_when: false
   tags:
     - build
 

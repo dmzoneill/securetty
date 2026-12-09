@@ -1,19 +1,17 @@
-FROM localhost/securetty_base:latest
+FROM localhost/securetty_base:{{ securetty_version }}
 
-RUN python3.12 -m pip install --break-system-packages \
-        fastapi uvicorn pydantic prometheus_client
+COPY dispatcher/requirements.txt /tmp/dispatcher-requirements.txt
+RUN python3.12 -m pip install --break-system-packages --no-cache-dir -r /tmp/dispatcher-requirements.txt
 
 RUN groupadd -g {{ securetty_gid }} dispatcher \
     && useradd -u {{ securetty_uid }} -g {{ securetty_gid }} -m -s /bin/bash dispatcher \
-    && mkdir -p /data /config && chown -R dispatcher:dispatcher /data /config
+    && mkdir -p /app /data /config && chown -R dispatcher:dispatcher /data /config
 
-COPY dispatcher/app.py /app/app.py
-COPY dispatcher/metrics.py /app/metrics.py
-COPY dispatcher/workflows.py /app/workflows.py
+COPY dispatcher/__init__.py dispatcher/app.py dispatcher/metrics.py dispatcher/workflows.py /dispatcher/
 
-USER dispatcher
-WORKDIR /app
+USER {{ securetty_uid }}
+WORKDIR /
 
 EXPOSE 8900
 
-CMD ["python3.12", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8900"]
+CMD ["python3.12", "-m", "uvicorn", "dispatcher.app:app", "--host", "0.0.0.0", "--port", "8900"]

@@ -690,7 +690,7 @@ services:
           memory: 256M
     pids_limit: 256
     restart: unless-stopped
-    command: ["python3.12", "-c", "from app import app; import uvicorn; uvicorn.run(app, host='0.0.0.0', port=8900, ssl_certfile='/certs/dispatcher.crt', ssl_keyfile='/certs/dispatcher.key', ssl_ca_certs='/certs/ca.crt')"]
+    command: ["python3.12", "-c", "from dispatcher.app import app; import uvicorn; uvicorn.run(app, host='0.0.0.0', port=8900, ssl_certfile='/certs/dispatcher.crt', ssl_keyfile='/certs/dispatcher.key', ssl_ca_certs='/certs/ca.crt')"]
     healthcheck:
       test: ["CMD", "python3.12", "-c", "import socket; s=socket.socket(); s.connect(('localhost',8900)); s.close()"]
       interval: 60s
