@@ -44,7 +44,7 @@ scan_all() {
 			-name 'requirements.txt' -o -name 'Cargo.lock' -o -name 'go.sum' \
 			\) 2>/dev/null | while read -r lockfile; do
 			local hash
-			hash=$(md5sum "$lockfile" 2>/dev/null | cut -d' ' -f1 || true)
+			hash=$(sha256sum "$lockfile" 2>/dev/null | cut -d' ' -f1 || true)
 			echo "lock:${lockfile}:${hash}" >>"$new_hashes"
 
 			if ! grep -qF "lock:${lockfile}:${hash}" "$HASH_FILE" 2>/dev/null; then
