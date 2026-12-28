@@ -2,9 +2,8 @@
 
 ## Reporting
 
-To report a security vulnerability, open a private issue at
-https://github.com/dmzoneill/securetty/security/advisories/new
-or email dmz.oneill@gmail.com.
+To report a security vulnerability, open a
+[private security advisory](https://github.com/dmzoneill/securetty/security/advisories/new).
 
 ## Threat Model
 
